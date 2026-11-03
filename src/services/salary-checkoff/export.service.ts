@@ -131,6 +131,34 @@ export const exportService = {
   },
 
   /**
+   * Export one loan application, with the Terms & Conditions the employee
+   * accepted, as PDF or Excel (Admin)
+   */
+  exportLoanApplication: async (applicationId: string, format: 'pdf' | 'excel'): Promise<Blob> => {
+    const token = tokenManager.getAccessToken();
+    const headers: HeadersInit = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(API_ENDPOINTS.EXPORTS.LOAN_APPLICATION(applicationId, format), {
+      method: 'GET',
+      headers,
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw {
+        message: errorData.detail || errorData.message || 'Export failed',
+        status: response.status,
+        data: errorData,
+      };
+    }
+
+    return await response.blob();
+  },
+
+  /**
    * Get loan book report data (Admin)
    */
   getLoanBookReport: async (

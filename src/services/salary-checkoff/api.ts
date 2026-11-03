@@ -98,6 +98,9 @@ export const API_ENDPOINTS = {
     DEDUCTIONS: `${API_BASE_URL}/api/v1/exports/deductions/`,
     REPAYMENT_PDF: (applicationId: string) =>
       `${API_BASE_URL}/api/v1/exports/repayment-pdf/${applicationId}/`,
+    // Admin: application + the T&C the employee accepted
+    LOAN_APPLICATION: (applicationId: string, format: 'pdf' | 'excel') =>
+      `${API_BASE_URL}/api/v1/exports/loan-application/${applicationId}/${format}/`,
     LOAN_BOOK_REPORT: `${API_BASE_URL}/api/v1/exports/reports/loan-book/`,
     EMPLOYER_SUMMARY: `${API_BASE_URL}/api/v1/exports/reports/employer-summary/`,
     COLLECTION_SHEET: `${API_BASE_URL}/api/v1/exports/reports/collection-sheet/`,

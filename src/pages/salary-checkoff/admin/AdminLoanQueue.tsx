@@ -16,6 +16,7 @@ import {
   isViewableDocument,
 } from '@/services/salary-checkoff/document.service';
 import { hrNotificationService } from '@/services/salary-checkoff/hrNotification.service';
+import { exportService } from '@/services/salary-checkoff/export.service';
 import { getEmployerName, getEmployerId, getEmployeeName, getEmployeePhone, getLoanStatusLabel, getLoanStatusVariant } from '@/utils/salary-checkoff/loanDisplay';
 import {
   ArrowLeft,
@@ -63,6 +64,10 @@ export function AdminLoanQueue({ onBack }: AdminLoanQueueProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // Export of the open application (with the T&C the employee accepted)
+  const [exportingFormat, setExportingFormat] = useState<'pdf' | 'excel' | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Disbursement fields
   const [disbursementDate, setDisbursementDate] = useState(
@@ -148,6 +153,29 @@ export function AdminLoanQueue({ onBack }: AdminLoanQueueProps) {
       setTimeout(() => setError(null), 3000);
     } finally {
       setDownloadingDoc(null);
+    }
+  };
+
+  const handleExportApplication = async (format: 'pdf' | 'excel') => {
+    if (!selectedApplication) return;
+    try {
+      setExportingFormat(format);
+      setExportError(null);
+      const blob = await exportService.exportLoanApplication(selectedApplication.id, format);
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Loan_Application_${selectedApplication.application_number}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      console.error('Error exporting application:', err);
+      setExportError(err.message || 'Failed to export application');
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -785,6 +813,7 @@ export function AdminLoanQueue({ onBack }: AdminLoanQueueProps) {
           setSelectedApplication(null);
           setError(null);
           setEditSuccess(null);
+          setExportError(null);
         }}
         title={`Application #${selectedApplication?.application_number}`}
         size="xl"
@@ -876,6 +905,40 @@ export function AdminLoanQueue({ onBack }: AdminLoanQueueProps) {
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Export application with the T&C the employee accepted */}
+            <div className="p-3 border border-slate-200 rounded-lg space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm text-slate-600">
+                  Download this application with the Terms &amp; Conditions the employee accepted.
+                </p>
+                <div className="flex space-x-2 flex-shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleExportApplication('pdf')}
+                    isLoading={exportingFormat === 'pdf'}
+                    disabled={exportingFormat !== null}
+                    leftIcon={<Download className="h-4 w-4" />}
+                  >
+                    PDF
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleExportApplication('excel')}
+                    isLoading={exportingFormat === 'excel'}
+                    disabled={exportingFormat !== null}
+                    leftIcon={<Download className="h-4 w-4" />}
+                  >
+                    Excel
+                  </Button>
+                </div>
+              </div>
+              {exportError && (
+                <p className="text-xs text-red-600">{exportError}</p>
+              )}
             </div>
 
             {/* Employee & Loan Details */}

@@ -30,6 +30,10 @@ import {
 // (settings.LOAN_MIN_REPAYMENT_MONTHS): a zero-month term divides by zero in
 // both interest calculations.
 const MIN_REPAYMENT_MONTHS = 1;
+// Must match the backend (settings.LOAN_MIN_AMOUNT / LOAN_MAX_AMOUNT and the
+// multiple-of-100 rule), which rejects anything else at submission.
+const MIN_LOAN_AMOUNT = 5000;
+const MAX_LOAN_AMOUNT = 5000000;
 
 interface LoanApplicationProps {
   onCancel: () => void;
@@ -91,7 +95,7 @@ export function LoanApplication({
 
   const calculateLoan = useCallback(async () => {
     const amountNum = parseFloat(amount.replace(/,/g, ''));
-    if (amountNum < 1000 || period < MIN_REPAYMENT_MONTHS) {
+    if (!(amountNum >= MIN_LOAN_AMOUNT) || period < MIN_REPAYMENT_MONTHS) {
       setCalculationResult(null);
       return;
     }
@@ -227,6 +231,20 @@ export function LoanApplication({
   const handleNext = async () => {
     // Step 1: Validate disbursement details and check salary eligibility
     if (step === 1) {
+      const requested = parseFloat(amount.replace(/,/g, ''));
+      if (!(requested >= MIN_LOAN_AMOUNT)) {
+        setError(`The minimum loan amount is KES ${MIN_LOAN_AMOUNT.toLocaleString()}.`);
+        return;
+      }
+      if (requested > MAX_LOAN_AMOUNT) {
+        setError(`The maximum loan amount is KES ${MAX_LOAN_AMOUNT.toLocaleString()}.`);
+        return;
+      }
+      if (requested % 100 !== 0) {
+        setError('The loan amount must be a multiple of KES 100.');
+        return;
+      }
+
       if (periodError) {
         setError(periodError);
         return;
@@ -413,7 +431,7 @@ export function LoanApplication({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="50,000"
-                helperText="Minimum amount: KES 1,000" />
+                helperText={`Minimum KES ${MIN_LOAN_AMOUNT.toLocaleString()}, in multiples of KES 100`} />
 
                 <Input
                 label="Repayment Period (Months)"
