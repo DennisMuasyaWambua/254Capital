@@ -249,6 +249,59 @@ export interface HRDashboardStats {
   };
 }
 
+// Largest page the API serves (StandardPagination.max_page_size).
+const MAX_PAGE_SIZE = 100;
+
+/**
+ * Fetch one page of a list endpoint, or, when no page is requested, every
+ * page merged into a single response.
+ *
+ * The queue, dashboards and disbursement history filter, count and total
+ * loans in the browser, so they need the whole list. They used to read only
+ * the first response, which the API caps at 20 rows, so every application
+ * after the 20th was silently missing.
+ */
+async function fetchListPages<T extends { id: string }>(
+  baseUrl: string,
+  params: URLSearchParams,
+  page?: number
+): Promise<PaginatedResponse<T>> {
+  if (page) {
+    params.set('page', page.toString());
+    return apiRequest<PaginatedResponse<T>>(`${baseUrl}?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  const pageUrl = (n: number) => {
+    const query = new URLSearchParams(params);
+    query.set('page_size', MAX_PAGE_SIZE.toString());
+    query.set('page', n.toString());
+    return `${baseUrl}?${query.toString()}`;
+  };
+
+  const first = await apiRequest<PaginatedResponse<T>>(pageUrl(1), { method: 'GET' });
+  const totalPages = first.total_pages ?? Math.ceil(first.count / MAX_PAGE_SIZE);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(totalPages - 1, 0) }, (_, i) =>
+      apiRequest<PaginatedResponse<T>>(pageUrl(i + 2), { method: 'GET' })
+    )
+  );
+
+  // A loan created between page requests shifts later rows down a page,
+  // so the same row can come back twice.
+  const seen = new Set<string>();
+  const results = [first, ...rest]
+    .flatMap((p) => p.results)
+    .filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+
+  return { ...first, next: null, previous: null, page: 1, total_pages: 1, results };
+}
+
 export const loanService = {
   /**
    * Search for loans by query (employee name, ID, loan number, etc.)
@@ -385,7 +438,7 @@ export const loanService = {
   // ===== HR ENDPOINTS =====
 
   /**
-   * List pending applications for HR
+   * List pending applications for HR. Returns every page unless `page` is given.
    */
   hrListPending: async (
     search?: string,
@@ -394,17 +447,12 @@ export const loanService = {
     const params = new URLSearchParams();
 
     if (search) params.append('search', search);
-    if (page) params.append('page', page.toString());
 
-    const url = `${API_ENDPOINTS.LOANS.HR_PENDING}?${params.toString()}`;
-
-    return apiRequest<PaginatedResponse<LoanApplication>>(url, {
-      method: 'GET',
-    });
+    return fetchListPages<LoanApplication>(API_ENDPOINTS.LOANS.HR_PENDING, params, page);
   },
 
   /**
-   * List all applications for HR
+   * List all applications for HR. Returns every page unless `page` is given.
    */
   hrListAll: async (filters?: {
     status?: string;
@@ -419,13 +467,8 @@ export const loanService = {
     if (filters?.from_date) params.append('from_date', filters.from_date);
     if (filters?.to_date) params.append('to_date', filters.to_date);
     if (filters?.search) params.append('search', filters.search);
-    if (filters?.page) params.append('page', filters.page.toString());
 
-    const url = `${API_ENDPOINTS.LOANS.HR_ALL}?${params.toString()}`;
-
-    return apiRequest<PaginatedResponse<LoanApplication>>(url, {
-      method: 'GET',
-    });
+    return fetchListPages<LoanApplication>(API_ENDPOINTS.LOANS.HR_ALL, params, filters?.page);
   },
 
   /**
@@ -475,7 +518,8 @@ export const loanService = {
   // ===== ADMIN ENDPOINTS =====
 
   /**
-   * List applications in admin assessment queue
+   * List applications in the admin assessment queue (all employers).
+   * Returns every page unless `page` is given.
    */
   adminListQueue: async (filters?: {
     employer?: string;
@@ -486,13 +530,8 @@ export const loanService = {
 
     if (filters?.employer) params.append('employer', filters.employer);
     if (filters?.search) params.append('search', filters.search);
-    if (filters?.page) params.append('page', filters.page.toString());
 
-    const url = `${API_ENDPOINTS.LOANS.ADMIN_QUEUE}?${params.toString()}`;
-
-    return apiRequest<PaginatedResponse<LoanApplication>>(url, {
-      method: 'GET',
-    });
+    return fetchListPages<LoanApplication>(API_ENDPOINTS.LOANS.ADMIN_QUEUE, params, filters?.page);
   },
 
   /**
